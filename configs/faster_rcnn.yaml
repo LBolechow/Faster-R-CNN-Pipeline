@@ -1,0 +1,31 @@
+model:
+  backbone: fasterrcnn_resnet50_fpn
+  num_classes: 11  # 10 brick classes + background
+  min_size: 480
+  max_size: 640
+
+training:
+  batch_size: 4
+  accumulation_steps: 4
+  epochs: 200
+  learning_rate: 0.005
+  momentum: 0.9
+  weight_decay: 0.0005
+  patience: 50
+  seed: 42
+  resume: true
+
+paths:
+  annotations_dir: annotations
+  images_dir: images
+  train_images: Train
+  val_images: Validation
+  train_json: instances_Train.json
+  val_json: instances_Validation.json
+  output_best: faster_rcnn_best.pth
+  checkpoint: checkpoint_rcnn.pth
+  csv_log: results_fasterrcnn.csv
+
+dataloader:
+  num_workers: 4
+  pin_memory: true

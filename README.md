@@ -1,98 +1,99 @@
 # LEGO Brick Detection with Faster R-CNN
 
-Part of a broader comparative study on CNN vs. Transformer-based object detection architectures. This repo contains the Faster R-CNN (ResNet-50 FPN) training pipeline, built on torchvision's detection module, with a custom data pipeline and COCO-format evaluation.
-
-For context on the full study and dataset, see the [EfficientDet D1 repo](#).
+This repository contains the **Faster R-CNN (ResNet-50 FPN) training pipeline** developed as part of a master's thesis comparing CNN-based and Transformer-based approaches to object detection. The detector is built on `torchvision`; the repository implements the data-loading, training, checkpointing and COCO-format evaluation workflow around it.
 
 ## The Model
 
-Faster R-CNN is the two-stage baseline in this comparison: a Region Proposal Network first proposes candidate boxes, then a second stage classifies and refines them. It predates every other architecture in the study by several years and was included specifically as the classic reference point against which newer single-stage CNN (EfficientDet, YOLOv8) and transformer-based (RT-DETR, Deformable DETR) approaches are measured.
+Faster R-CNN is a **two-stage object detector**. Its Region Proposal Network (RPN) generates candidate regions, which are then classified and refined by the second stage. It was included as a well-established reference architecture alongside newer detectors.
 
-In this study, Faster R-CNN ended up with the **lowest mAP on both validation and test sets** among all five architectures, and the **slowest inference time**. It's a useful reminder that two-stage detectors carry a real cost in both accuracy and speed when measured against modern single-stage and transformer alternatives, at least at this image resolution and dataset scale.
+In this experiment, Faster R-CNN achieved the **lowest mAP@50–95 on both the validation and the more challenging test set** among the five evaluated models. Its average test inference time was **33.1 ms/image**: slower than YOLOv8s, RT-DETR-L and EfficientDet D1, but faster than Deformable DETR. These findings describe this dataset, model configuration and hardware—not a general limitation of all two-stage detectors.
 
 ## The Study
 
-Five architectures compared on a custom synthetic LEGO dataset:
+Five models were compared using a custom synthetic LEGO dataset:
 
-**CNN-based:** Faster R-CNN (ResNet-50), EfficientDet D1, YOLOv8s
+- **CNN-based:** Faster R-CNN (ResNet-50 FPN), EfficientDet D1, YOLOv8s
+- **Transformer-based / hybrid:** RT-DETR-L, Deformable DETR
 
-**Transformer-based:** RT-DETR-L, Deformable DETR
-
-All trained under matched conditions: same effective batch size (16), AMP enabled, deterministic cuDNN, RTX 4060 8GB. Faster R-CNN uses SGD rather than AdamW, following torchvision's standard recipe for this architecture.
+The experiments used the same dataset-size variants and hardware (**NVIDIA RTX 4060, 8 GB VRAM**), with an effective batch size of 16. Model-specific training configurations differed: this Faster R-CNN implementation used **SGD with momentum**, while other pipelines used their own configurations. Results should therefore be interpreted as a comparison of the tested model implementations, not a controlled isolation of architecture alone.
 
 ## Dataset
 
-600 synthetic images generated in BrickPoint Studio 2.0, each containing all 10 brick classes. 6000 annotated instances total, annotated in CVAT.
+The full dataset consists of **600 synthetic images** generated using **BrickLink Studio 2.0**, annotated in **CVAT** and exported in COCO format. Each image contains one instance of each of 10 brick classes, for **6,000 annotated instances** in total. Image resolution: **640 × 480 px**.
 
-**10 brick classes across two groups:**
+**Geometrically similar classes:** `2x2`, `2x3`, `1x1`, `1x2`, `1x3`, `2x2corner`, `1x1round`, `1x1curved`
 
-Geometrically similar: `2x2`, `2x3`, `1x1`, `1x2`, `1x3`, `2x2corner`, `1x1round`, `1x1curved`
+**More distinctive shapes:** `2x2roundtile`, `panel1x2x1`
 
-Unique shapes: `2x2roundtile`, `panel1x2x1`
+The scenes vary in object position, orientation, color, camera angle, background, illumination and simulated surface wear.
 
-Dataset split into four size variants (100 / 200 / 400 / 600 images) to measure scaling behavior.
+Four dataset-size variants were evaluated: **100 / 200 / 400 / 600 images**, each with an **80% training / 10% validation / 10% test** split. Accordingly, the full 600-image variant contains **480 training, 60 validation and 60 test images**. The test images were held out and designed to be more challenging than the training and validation scenes.
 
 ## Results
 
-### Validation set (best checkpoint, 600 images)
+The following numbers are for models trained on the **600-image dataset variant**. Training time refers to the full run up to stopping, not the time for a 100-image experiment.
 
-| Model | mAP@50 | mAP@50-95 | Train time |
-|---|---|---|---|
-| RT-DETR-L | 0.946 | **0.885** | 898s |
-| YOLOv8s | 0.949 | 0.873 | **188s** |
-| EfficientDet D1 | 0.951 | 0.848 | 1218s |
-| Deformable DETR | 0.923 | 0.815 | 3023s |
-| **Faster R-CNN** | 0.891 | 0.767 | 1508s |
+### Validation (600-image variant; best checkpoint)
 
-### Test set (600 images, harder scenes)
+| Model | mAP@50 | mAP@50–95 | Training time |
+|---|---:|---:|---:|
+| RT-DETR-L | 0.9460 | **0.8845** | 5,116.63 s |
+| YOLOv8s | 0.9487 | 0.8733 | **564.27 s** |
+| EfficientDet D1 | **0.9511** | 0.8482 | 1,217.50 s |
+| Deformable DETR | 0.9234 | 0.8153 | 12,944.40 s |
+| **Faster R-CNN** | 0.8911 | 0.7668 | 1,507.90 s |
 
-| Model | mAP@50 | mAP@50-95 | Inference [ms/img] |
-|---|---|---|---|
-| Deformable DETR | 0.664 | 0.566 | 79.2 |
-| RT-DETR-L | 0.717 | 0.653 | 21.2 |
-| YOLOv8s | 0.690 | 0.607 | **8.8** |
-| EfficientDet D1 | 0.655 | 0.555 | 29.7 |
-| **Faster R-CNN** | 0.556 | 0.446 | 79.2 |
+### Held-out test (60 harder images from the 600-image variant)
 
-The test set contained harder scenes than validation: overlapping bricks, varied lighting, and brick types not seen during training. Faster R-CNN's relative ranking didn't change between validation and test, unlike Deformable DETR, suggesting its lower ceiling is architectural rather than a generalization issue.
+| Model | mAP@50 | mAP@50–95 | Inference (ms/image) |
+|---|---:|---:|---:|
+| RT-DETR-L | **0.7170** | **0.6530** | 21.2 |
+| YOLOv8s | 0.6900 | 0.6070 | **8.8** |
+| Deformable DETR | 0.6642 | 0.5658 | 79.2 |
+| EfficientDet D1 | 0.6553 | 0.5548 | 29.7 |
+| **Faster R-CNN** | 0.5560 | 0.4456 | 33.1 |
+
+**Interpretation:** Faster R-CNN ranked last by test mAP@50–95 in the selected configuration. The lower accuracy on the harder test set may reflect both the change in scene difficulty and model/training limitations; the experiment does **not** isolate architectural design as the sole cause. The study also included qualitative checks involving overlapping objects, altered visual properties and unfamiliar brick types.
 
 ## Key Implementation Notes
 
-**Class indexing:** Unlike the EfficientDet/DETR pipelines in this study, this dataset uses raw COCO `category_id` values directly as labels, with no remapping step. torchvision's Faster R-CNN reserves index 0 for background, so `num_classes=11` (10 bricks + background) and category ids starting from 1 line up naturally.
+**Model and detection head:** `torchvision.models.detection.fasterrcnn_resnet50_fpn(weights="DEFAULT")` with a replacement `FastRCNNPredictor` for **11 classes** (10 LEGO classes and background). The model is configured with `min_size=480` and `max_size=640`.
 
-**Validation loss:** torchvision detection models only return a loss dict when called in `train()` mode; calling them in `eval()` mode returns predictions instead. To get a comparable validation loss, the model is briefly switched to `train()` for the loss computation and back to `eval()` for inference, both within the same evaluation step.
+**Class indexing:** The dataset uses COCO `category_id` values directly. This works with `torchvision` Faster R-CNN because class index `0` is reserved for background, **provided the 10 foreground IDs are contiguous from 1 to 10**.
 
-**No letterboxing:** Unlike EfficientDet/DETR, this pipeline doesn't pad images to a square canvas. torchvision's FPN handles variable aspect ratios internally via `min_size`/`max_size`, so predicted boxes come back in original image coordinates with no rescaling step needed.
+**Bounding boxes:** Dataset COCO boxes `[x, y, width, height]` are converted into the `[x1, y1, x2, y2]` representation expected by `torchvision`. During COCO evaluation, the predictions are converted back to `[x, y, width, height]`. Predicted boxes are returned in the original input image coordinates; no custom letterboxing or box-rescaling step is used in this pipeline.
 
-**Early stopping:** Tracked via `epoch - best_epoch` rather than a separate counter. This makes checkpoint resumption trivial, since only `best_epoch` needs to be restored, not a running counter that could drift out of sync.
+**Validation loss:** In `torchvision` detection models, a forward pass in `train()` mode returns a loss dictionary, while `eval()` returns detections. The evaluator temporarily sets `train()` while calculating loss under `torch.no_grad()`, then switches back to `eval()` to collect predictions for COCOeval. Note that this temporary mode switch is not identical to a pure evaluation-mode loss, because training behavior can differ in some layers.
 
-**Optimizer:** SGD with momentum, following torchvision's reference training recipe for Faster R-CNN, rather than AdamW used in the other four models.
+**Training and checkpointing:** SGD with momentum, `CosineAnnealingLR`, CUDA AMP, and gradient accumulation. The early stopping mechanism checks `current_epoch - best_epoch` against the patience threshold. Full checkpoints store the model, optimizer, scheduler, AMP scaler and best-validation tracking state, enabling resumption.
 
 ## Project Structure
 
-```
+```text
 .
-├── train.py                  # entry point
+├── train.py                    # entry point; data loaders, model, optimizer, scheduler
 ├── configs/
-│   └── faster_rcnn.yaml      # all hyperparameters here
+│   └── faster_rcnn.yaml        # configuration and file paths
 └── src/
-    ├── config.py             # dataclasses loading the YAML
-    ├── dataset.py            # LegoDataset, raw category_id labels
-    ├── model.py               # fasterrcnn_resnet50_fpn + custom predictor head
-    ├── evaluator.py           # COCO eval, train/eval mode switching for val loss
-    ├── trainer.py             # Trainer, EarlyStopping, CheckpointManager, CsvLogger
-    └── utils.py               # seed, collate_fn
+    ├── config.py               # YAML parsing and dataclasses
+    ├── dataset.py              # COCO dataset and bounding-box conversion
+    ├── model.py                # Faster R-CNN and replacement predictor head
+    ├── evaluator.py            # validation loss and COCO evaluation
+    ├── trainer.py              # training, early stopping, checkpoints and CSV logging
+    └── utils.py                # random seeds, collate function, utilities
 ```
 
 ## Setup
 
+Install dependencies:
+
 ```bash
-pip install torch torchvision pycocotools pillow pyyaml
+pip install torch torchvision pycocotools pillow pyyaml numpy
 ```
 
-Dataset structure expected:
+Expected dataset layout:
 
-```
+```text
 .
 ├── annotations/
 │   ├── instances_Train.json
@@ -102,29 +103,54 @@ Dataset structure expected:
     └── Validation/
 ```
 
+The dataset files are not included in this repository. The held-out test set is evaluated separately from this training entry point.
+
 ## Training
 
 ```bash
 python train.py
 ```
 
-Resumes automatically from `checkpoint_rcnn.pth` if present. To start fresh, set `resume: false` in the config or delete the checkpoint.
+By default, training resumes from `checkpoint_rcnn.pth` if the file exists and `resume: true` is set. To start a fresh run, set `resume: false` in the YAML configuration or remove the checkpoint.
 
-Key config options in `configs/faster_rcnn.yaml`:
+Selected options from `configs/faster_rcnn.yaml`:
 
 ```yaml
+model:
+  backbone: fasterrcnn_resnet50_fpn
+  num_classes: 11
+  min_size: 480
+  max_size: 640
+
 training:
   batch_size: 4
-  accumulation_steps: 4    # effective batch = 16
+  accumulation_steps: 4  # nominal effective batch size: 16
   epochs: 200
   learning_rate: 0.005
   momentum: 0.9
+  weight_decay: 0.0005
   patience: 50
+  seed: 42
+  resume: true
 ```
+
+**Training features:**
+
+- SGD with momentum and `CosineAnnealingLR`
+- Automatic mixed precision on CUDA
+- Gradient accumulation to reduce peak memory use
+- Early stopping based on validation mAP@50–95
+- Best-model weights saved to `faster_rcnn_best.pth`
+- Resumable checkpoint saved to `checkpoint_rcnn.pth`
+- Per-epoch CSV logging, including loss, learning rate and COCO metrics
+- Reproducibility seed and deterministic cuDNN configuration
 
 ## Environment
 
 - WSL2 / Ubuntu 22.04
-- CUDA 12.8 + cuDNN (deterministic mode)
-- NVIDIA RTX 4060 8GB
-- PyTorch with AMP
+- NVIDIA RTX 4060 (8 GB VRAM)
+- PyTorch / torchvision with CUDA and AMP
+
+## Other Models from the Study
+
+EfficientDet D1, YOLOv8s, RT-DETR-L and Deformable DETR were evaluated separately as part of the same thesis. Their pipelines are not included in this repository.
